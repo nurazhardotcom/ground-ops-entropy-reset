@@ -1,0 +1,72 @@
+;; policies/shift-scheduling.edn
+;;
+;; Normalization rules: all-day text dump -> roster matrix grid.
+;; Pure data. Schemas in spec/roster-matrix.edn.
+
+{:version "0.1.0"
+
+ ;; ------------------------------------------------------------------
+ ;; Extraction rules: free text -> candidate slots. Ordered.
+ ;; ------------------------------------------------------------------
+ :extraction
+ [{:id :extract-names
+   :description "Capitalized tokens that appear in the known staff list become :staff/id candidates. Unknown names -> :manual-review, never guessed."
+   :source-of-truth :staff-registry}
+
+  {:id :extract-ranges
+   :description "Numeric ranges like 0900-1700 become start/end. Verbal ranges (\"morning shift\", \"until close\") map only via :verbal-map below; otherwise :ambiguous."
+   :patterns ["\\d{3,4}-\\d{3,4}" "\\d{1,2}(am|pm)-\\d{1,2}(am|pm)"]}
+
+  {:id :extract-roles
+   :description "Parenthetical and prefix markers become roles."
+   :markers {"(cover)"   :cover
+             "(off)"     :off
+             "standby:"  :standby
+             "lead:"     :supervisor}
+   :default :counter-agent}
+
+  {:id :extract-date
+   :description "The all-day event's calendar date is the slot date. A text block with no resolvable date is :ambiguous."}]
+
+ ;; ------------------------------------------------------------------
+ ;; Verbal time map. The only legitimate place prose maps to numbers.
+ ;; Anything not listed here is :ambiguous, never inferred.
+ ;; ------------------------------------------------------------------
+ :verbal-map
+ {"morning shift"   {:start "06:00" :end "14:00"}
+  "afternoon shift" {:start "14:00" :end "22:00"}
+  "night shift"     {:start "22:00" :end "06:00"}
+  "until close"     {:end :operating-hours/close}}
+
+ ;; ------------------------------------------------------------------
+ ;; Validation rules, run on the candidate grid BEFORE publishing.
+ ;; Failure routes to the publisher with a precise reason; the grid
+ ;; is never silently auto-fixed.
+ ;; ------------------------------------------------------------------
+ :validation
+ [{:id :no-overlap
+   :description "One staff member, one slot per instant. Overlaps that prose hid become visible on the grid."
+   :severity :block}
+
+  {:id :rest-minimum
+   :description ">= 11 hours between a slot's end and the same staff member's next-day start."
+   :min-hours 11
+   :severity :block}
+
+  {:id :coverage
+   :description "Every minute of operating hours has >= 1 slot with role in #{:counter-agent :cover :supervisor}."
+   :min-coverage 1
+   :severity :block}
+
+  {:id :grid-complete
+   :description "Zero :roster-as-text deviations remain for the date. Prose is input, never a published artifact."
+   :severity :block}]
+
+ ;; ------------------------------------------------------------------
+ ;; Publication: what a normalized roster produces.
+ ;; ------------------------------------------------------------------
+ :publication
+ {:artifact :roster-matrix
+  :render :timeline-grid-24h
+  :diff-against-previous true
+  :notify {:channel :web-push :on [:published :changed]}}}

@@ -1,0 +1,72 @@
+;; spec/dcs-manifest.edn
+;;
+;; Malli schema for a Departure Control System (Navitaire TE) manifest,
+;; normalized from raw terminal text into canonical data. Pure EDN —
+;; readable by clojure.edn/read-string. Malli vectors ARE data.
+;;
+;; Raw input example (see examples/navitaire-terminal-dump.txt):
+;;
+;;   .B1
+;;   XX1234/10SEP  SINKUL  143/142  BAGS 108  CBWT*108
+;;   .PAX/CHU/001  0807-442910  1PC 14KG
+;;
+;; One raw screen becomes one map conforming to DcsManifest below.
+
+{:version "0.1.0"
+ :description "Canonical schema for a parsed DCS (Navitaire TE) baggage manifest."
+
+ :schemas
+ {;; IATA 10-digit bag tag (license plate). See reference/tag_format.md.
+  ;; Stored as string, never number: leading zeros are load-bearing.
+  ;; NOTE: patterns are STRINGS, not #"regex" literals — clojure.edn has
+  ;; no regex literal. Malli accepts string patterns and compiles them.
+  [:BagTag
+   [:re {:description "10-digit IATA license plate, e.g. 0807442910"}
+    "^\\d{10}$"]]
+
+  [:IataCode
+   [:re {:description "3-letter IATA airport/city code"}
+    "^[A-Z]{3}$"]]
+
+  [:FlightNumber
+   [:re {:description "Carrier + number, e.g. XX1234"}
+    "^[A-Z0-9]{2}\\d{1,4}$"]]
+
+  [:BagPiece
+   [:map
+    [:tag/string BagTag]
+    [:pieces {:description "piece count for this tag"} :int]
+    [:weight/kg {:description "total weight for this tag"} :int]
+    [:status [:enum :checked :loaded :offloaded :mishandled :unknown]]]]
+
+  [:PaxEntry
+   [:map
+    [:pax/surname :string]
+    [:pax/sequence :int]
+    [:pax/bags [:vector BagPiece]]
+    [:pax/pnr {:optional true} :string]]]
+
+  [:DcsManifest
+   [:map
+    [:flight/number FlightNumber]
+    [:flight/date :string]                ;; ISO-8601, e.g. "2026-09-10"
+    [:flight/route [:vector IataCode]]    ;; [:SIN :KUL]
+    [:flight/status [:enum :open :closed :departed :cancelled]]
+    [:manifest/pax-total :int]
+    [:manifest/pax-boarded :int]
+    [:manifest/bag-count :int]
+    [:manifest/cbwt :int]                 ;; checked bag weight total, CBWT line
+    [:manifest/pax [:vector PaxEntry]]]]}
+
+ ;; ------------------------------------------------------------------
+ ;; Parsing notes (normative):
+ ;;
+ ;; - CBWT*108  -> [:manifest/cbwt 108]   (the * separates label from value)
+ ;; - BAGS 108  -> [:manifest/bag-count 108]
+ ;; - 143/142   -> pax-total 143, pax-boarded 142 (boarded < total is a deviation)
+ ;; - 0807-442910 -> tag "0807442910" (strip the dash; humans add it for
+ ;;   readability; the canonical form is 10 contiguous digits)
+ ;; - A tag typed as 9 digits is a :tag-orphan deviation, not a shorter tag.
+ ;;   See reference/tag_format.md, "the leading-zero gotcha".
+ ;; ------------------------------------------------------------------
+ }

@@ -1,0 +1,89 @@
+{
+  "_comment": "SYNTHETIC. JSON twin of normalized-output.edn — identical state, proving the canonical model crosses to edge/JS runtimes without schema drift. Keywords become strings; hyphens become camelCase-adjacent snake keys; otherwise 1:1.",
+  "version": "0.1.0",
+  "zone": "t4-lost-and-found-counter",
+  "generatedAt": "2026-09-10T17:00:00+08:00",
+  "manifest": {
+    "flight": {
+      "number": "XX1234",
+      "date": "2026-09-10",
+      "route": ["SIN", "KUL"],
+      "status": "departed"
+    },
+    "paxTotal": 143,
+    "paxBoarded": 142,
+    "bagCount": 108,
+    "cbwt": 108,
+    "pax": [
+      {"surname": "CHU",    "sequence": 1, "bags": [{"tag": "0807442910", "pieces": 1, "weightKg": 14, "status": "checked"}]},
+      {"surname": "LIM",    "sequence": 2, "bags": [{"tag": "0807442955", "pieces": 2, "weightKg": 31, "status": "checked"}]},
+      {"surname": "RAHMAN", "sequence": 3, "bags": [{"tag": "0807443012", "pieces": 1, "weightKg": 9,  "status": "mishandled"}]},
+      {"surname": "TAN",    "sequence": 4, "bags": [{"tag": "0807443077", "pieces": 1, "weightKg": 22, "status": "checked", "audit": "leading-zero-restored"}]},
+      {"surname": "WIBOWO", "sequence": 5, "bags": [{"tag": "0807443103", "pieces": 1, "weightKg": 18, "status": "checked"}]}
+    ]
+  },
+  "items": [
+    {
+      "id": "LNF-2026-0042",
+      "paperRef": "0042",
+      "description": {
+        "ms": "beg hitam, ada strap merah, zip rosak sikit",
+        "en": "black backpack, red strap, zip slightly broken"
+      },
+      "contentsUncertain": true,
+      "tag": "0807443012",
+      "foundAt": {"location": "belt-3-arrival-hall", "time": "2026-09-10T16:40:00+08:00"},
+      "receivedBy": "staff-a",
+      "loggedAt": "2026-09-10T16:43:00+08:00",
+      "photo": "r2://items/LNF-2026-0042.jpg",
+      "category": "backpack"
+    }
+  ],
+  "roster": {
+    "date": "2026-09-11",
+    "zone": "t4-lost-and-found-counter",
+    "operatingHours": {"open": "06:00", "close": "22:00"},
+    "slots": [
+      {"staffId": "staff-a", "date": "2026-09-11", "start": "09:00", "end": "17:00", "role": "counter-agent", "source": "roster-app"},
+      {"staffId": "staff-b", "date": "2026-09-11", "start": "13:00", "end": "21:00", "role": "cover", "source": "roster-app"},
+      {"staffId": "staff-b", "date": "2026-09-11", "start": "14:00", "end": "14:45", "role": "cover", "source": "roster-app", "note": "break-cover micro-slot, extracted from prose"},
+      {"staffId": "staff-c", "date": "2026-09-11", "role": "off", "source": "roster-app"},
+      {"staffId": "staff-d", "date": "2026-09-11", "role": "standby", "source": "roster-app"}
+    ],
+    "handoverNotes": ["keys held by staff-a"]
+  },
+  "deviations": [
+    {
+      "deviation": "manifest-state-contradiction",
+      "subject": "0807443012",
+      "detail": "DCS .B2 says NOLOAD/RSN*WT; item LNF-2026-0042 physically at counter",
+      "evidence": ["examples/navitaire-terminal-dump.txt", "examples/lost-property-form.md"]
+    },
+    {
+      "deviation": "leading-zero-restored",
+      "subject": "0807443077",
+      "detail": "TE screen itself carried a 9-digit tag; restored on parse"
+    },
+    {
+      "deviation": "rest-minimum-violation",
+      "subject": "staff-b",
+      "detail": "ends 21:00 on 2026-09-11; 'morning shift' (06:00 start) on 2026-09-12 gives 9h rest < 11h minimum"
+    },
+    {
+      "deviation": "roster-ambiguous",
+      "subject": "staff-c",
+      "detail": "'TBC — will update' on 2026-09-12; no slot derivable, never guessed"
+    }
+  ],
+  "tasks": [
+    {"task": "open-ohd", "subject": "0807443012", "policy": "flight-closeout-reconciliation",
+     "note": "on-hand file; WorldTracer probe found no existing AHL for this tag"},
+    {"task": "notify-passenger", "subject": "RAHMAN", "policy": "flight-closeout-reconciliation",
+     "params": {"channel": "auto-status", "lang": "ms"}},
+    {"task": "escalate-to-supervisor", "subject": "staff-b", "policy": "roster-normalization",
+     "params": {"reason": "rest-minimum-violation"}},
+    {"task": "ask-publisher", "subject": "staff-c", "policy": "roster-normalization",
+     "params": {"reason": "ambiguous", "date": "2026-09-12"}},
+    {"task": "draft-handover-note", "subject": "2026-09-10T21:00", "policy": "shift-boundary-reset"}
+  ]
+}

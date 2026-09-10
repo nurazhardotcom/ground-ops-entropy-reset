@@ -1,0 +1,91 @@
+;; policies/luggage-reconciliation.edn
+;;
+;; Matching rules for 10-digit bag tags against flight manifests.
+;; Pure data. See reference/tag_format.md for tag anatomy and
+;; reference/aviation_taxonomy.md for AHL/DPR/OHD semantics.
+
+{:version "0.1.0"
+
+ ;; ------------------------------------------------------------------
+ ;; Tag anatomy (IATA license plate, 10 digits):
+ ;;   [issuer-code:1][airline-numeric:3][serial:6]
+ ;;   0807442910 -> issuer 0, carrier 807, serial 442910
+ ;; ------------------------------------------------------------------
+ :tag-format
+ {:length 10
+  :fields [{:name :issuer-code :start 0 :end 1}
+           {:name :airline-numeric :start 1 :end 4}
+           {:name :serial :start 4 :end 10}]
+  :canonical-form :ten-contiguous-digits
+  :human-form "0807-442910"
+  :note "Dash is presentation only. Canonical storage strips it."}
+
+ ;; ------------------------------------------------------------------
+ ;; Normalization rules, applied IN ORDER before any matching.
+ ;; ------------------------------------------------------------------
+ :normalization
+ [{:id :strip-separators
+   :description "Remove dashes and spaces: \"0807-442910\" -> \"0807442910\""}
+
+  {:id :restore-leading-zero
+   :description "9 digits almost always means a dropped leading zero. Pad left and mark :restored true for audit."
+   :input-length 9
+   :output-length 10
+   :flag :leading-zero-restored}
+
+  {:id :reject-non-numeric
+   :description "Anything else is not a tag. Route to manual review, never guess."
+   :action :manual-review}]
+
+ ;; ------------------------------------------------------------------
+ ;; Matching rules, in priority order. First match wins.
+ ;; ------------------------------------------------------------------
+ :matching
+ [{:priority 1
+   :id :exact-manifest-match
+   :description "Tag exists in a DCS manifest for a flight within the lookup window (same day +/- 1)."
+   :result {:status :matched :link [:flight/number :pax/surname]}}
+
+  {:priority 2
+   :id :restored-tag-match
+   :description "Match after :restore-leading-zero. Same result, but the deviation is logged so the data-entry habit is visible in metrics."
+   :result {:status :matched :deviation :leading-zero-restored}}
+
+  {:priority 3
+   :id :worldtracer-probe
+   :description "No local manifest hit: query WorldTracer for an existing AHL/OHD file on this tag before creating anything new."
+   :result {:status :external-match :link [:worldtracer/file-id]}}
+
+  {:priority 4
+   :id :orphan
+   :description "No match anywhere. The tag is an orphan deviation."
+   :result {:status :orphan :deviation :tag-orphan}}]
+
+ ;; ------------------------------------------------------------------
+ ;; State transitions: what to open when a bag has no owner present.
+ ;; Decision tree as data.
+ ;; ------------------------------------------------------------------
+ :disposition
+ [{:when {:bag/owner-present false :claim/filed true :bags/missing true}
+   :open :ahl
+   :note "Delayed bag file. Passenger has a claim; the bag does not."}
+
+  {:when {:bag/owner-present false :claim/filed false :bag/location :counter}
+   :open :ohd
+   :note "On-hand file. We have a bag; nobody has claimed it (yet)."}
+
+  {:when {:bag/damaged true}
+   :open :dpr
+   :note "Damaged bag file, regardless of claim state."}
+
+  {:when {:bag/flight-mismatch true}
+   :open :fwd
+   :note "Rush/forward file: bag needs forwarding to its tagged destination."}]
+
+ ;; ------------------------------------------------------------------
+ ;; SLAs
+ ;; ------------------------------------------------------------------
+ :sla
+ {:first-response-hours 24
+  :trace-close-days 100           ;; WorldTracer long-trace horizon
+  :match-retry-window-minutes 30}}

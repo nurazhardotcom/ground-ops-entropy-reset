@@ -1,0 +1,17 @@
+;; SYNTHETIC EXAMPLE — no real flight, passenger, or tag data.
+;; Raw Navitaire TE screen scrape, exactly as the perception agent receives it.
+;; Parse target: spec/dcs-manifest.edn
+
+.B1
+XX1234/10SEP  SINKUL  143/142  BAGS 108  CBWT*108
+.PAX/CHU/001   0807-442910  1PC 14KG
+.PAX/LIM/002   0807-442955  2PC 31KG
+.PAX/RAHMAN/003  0807-443012  1PC 09KG
+.PAX/TAN/004   807-443077  1PC 22KG
+.PAX/WIBOWO/005  0807-443103  1PC 18KG
+EOF
+
+.B2
+XX1234/10SEP  SINKUL
+.MISHANDLED 0807-443012  NOLOAD  RSN*WT
+.EOF

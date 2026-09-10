@@ -1,0 +1,68 @@
+;; spec/lost-property-state.edn
+;;
+;; Target state for a lost & found counter. Pure EDN data — readable by
+;; clojure.edn/read-string, no functions, no eval. This file is the
+;; contract: a counter is "pristine" iff current-state satisfies every
+;; threshold in :target-state.
+;;
+;; Mirror of toilet-entropy-reset/spec/toilet-state.yaml, same engine.
+
+{:version "0.1.0"
+ :zone :t4-lost-and-found-counter
+
+ ;; ------------------------------------------------------------------
+ ;; Target state. Each key is a measurable predicate over current-state.
+ ;; Deviation = current value violates its threshold. No vibes.
+ ;; ------------------------------------------------------------------
+ :target-state
+ {:unlogged-item-max-age-minutes 5   ;; every physical item logged <= 5 min after receipt
+  :items-without-photo-max       0   ;; every item has a photo attached
+  :items-without-category-max    0   ;; every item classified per reference/item taxonomy
+  :tags-without-flight-match-max 0   ;; every 10-digit tag resolves to flight + passenger
+  :claim-sla-hours               24  ;; every claim gets first response within SLA
+  :roster-text-block-max         0   ;; zero all-day prose dumps; roster lives on the grid
+  :handover-note-required        true
+  :counter-coverage-min          1}  ;; at least one staffed agent during operating hours
+
+ ;; ------------------------------------------------------------------
+ ;; Triggers. Cron strings and domain events that wake the loop.
+ ;; ------------------------------------------------------------------
+ :triggers
+ [{:cron "*/15 * * * *"}
+  {:cron "0 * * * *" :label :claim-sla-watchdog}
+  {:event "item_received"}
+  {:event "claim_filed"}
+  {:event "flight_closed"}
+  {:event "roster_published"}
+  {:event "shift_boundary"}]
+
+ ;; ------------------------------------------------------------------
+ ;; Actions. The vocabulary of corrective steps an executor may take.
+ ;; ------------------------------------------------------------------
+ :actions
+ [:log-item
+  :attach-photo
+  :categorize-item
+  :match-tag-to-flight
+  :open-ahl
+  :open-dpr
+  :open-ohd
+  :notify-passenger
+  :escalate-to-supervisor
+  :normalize-roster
+  :draft-handover-note]
+
+ ;; ------------------------------------------------------------------
+ ;; Deviations. The vocabulary of drift. One keyword per failure mode.
+ ;; ------------------------------------------------------------------
+ :deviations
+ [:item-unlogged
+  :item-without-photo
+  :item-without-category
+  :tag-orphan
+  :claim-past-sla
+  :shift-overlap
+  :shift-gap
+  :roster-as-text
+  :handover-missing
+  :counter-uncovered]}

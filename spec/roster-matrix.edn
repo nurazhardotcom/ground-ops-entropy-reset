@@ -1,0 +1,69 @@
+;; spec/roster-matrix.edn
+;;
+;; Canonical schema for a staff roster as a 24-hour grid — plus the
+;; anti-schema describing the input we actually receive: the all-day
+;; text dump. Pure EDN data.
+;;
+;; The whole problem in one picture:
+;;
+;;   INPUT (anti-schema)          CANONICAL STATE (schema)
+;;   "ALL DAY: Mei 0900-1700,     {:slots [{:staff/id :mei
+;;    Kumar 1300-2100 (cover)"           :slot/start "09:00"
+;;                                      :slot/end   "17:00"} ...]}
+;;
+;; One is prose that humans re-parse daily. The other is data that a
+;; machine can validate, diff, and render onto a timeline grid.
+
+{:version "0.1.0"
+ :description "Canonical roster schema (grid) and the anti-schema it replaces (text dump)."
+
+ :schemas
+ {  ;; String pattern, not a #"regex" literal — clojure.edn has no regex
+  ;; literal. Malli accepts string patterns and compiles them.
+  [:TimeHHMM
+   [:re "^([01]\\d|2[0-3]):[0-5]\\d$"]]
+
+  [:Role
+   [:enum :counter-agent :cover :supervisor :standby :off]]
+
+  [:Slot
+   [:map
+    [:staff/id :keyword]
+    [:slot/date :string]                ;; ISO-8601
+    [:slot/start TimeHHMM]
+    [:slot/end TimeHHMM]
+    [:slot/role Role]
+    [:slot/source [:enum :roster-app :manual-override :swap-approved]]]]
+
+  [:RosterMatrix
+   [:map
+    [:roster/date :string]
+    [:roster/zone :keyword]
+    [:roster/operating-hours [:map [:open TimeHHMM] [:close TimeHHMM]]]
+    [:roster/slots [:vector Slot]]
+    [:roster/handover-notes {:optional true} [:vector :string]]]]}
+
+ ;; ------------------------------------------------------------------
+ ;; Validation rules (checked by the planner, not by Malli):
+ ;;
+ ;; - :no-overlap     a staff member has at most one slot per instant
+ ;; - :rest-minimum   >= 11h between slot end and next-day slot start
+ ;; - :coverage       every minute of operating-hours has >= 1 slot
+ ;;                   with role in #{:counter-agent :cover :supervisor}
+ ;; - :grid-complete  zero :roster-as-text deviations for the date
+ ;; ------------------------------------------------------------------
+ :validation-rules [:no-overlap :rest-minimum :coverage :grid-complete]
+
+ ;; ------------------------------------------------------------------
+ ;; The anti-schema. What actually arrives when a roster is "published".
+ ;; This is the perception agent's raw input, NOT a valid roster.
+ ;; ------------------------------------------------------------------
+ :anti-schema
+ {:description "All-day event text block from a shared calendar app (TimeTree)."
+  :properties
+  {:medium        "all-day calendar event; 24h timeline grid unused"
+   :format        :free-text
+   :time-expressions ["0900-1700" "9-5" "morning shift" "until close"]
+   :role-markers  {"(cover)" :cover "(off)" :off "standby:" :standby}
+   :failure-modes [:ambiguous-range :missing-date :name-collision
+                   :implicit-handover :overlap-invisible :rest-uncomputable]}}}

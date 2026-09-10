@@ -1,0 +1,103 @@
+;; examples/normalized-output.edn
+;;
+;; SYNTHETIC. The canonical end-state after the loop consumes:
+;;   examples/navitaire-terminal-dump.txt   (perception: terminal scrape)
+;;   examples/lost-property-form.md         (perception: paper-form photo)
+;;   examples/timetree-all-day-dump.md      (perception: roster dump)
+;;
+;; One namespace of state, deviations, and planned tasks. This is what
+;; "entropy reset" looks like as data.
+
+{:version "0.1.0"
+ :zone :t4-lost-and-found-counter
+ :generated-at "2026-09-10T17:00:00+08:00"
+
+ ;; ------------------------------------------------------------------
+ ;; Manifest, parsed from the raw TE screen. Every field traceable to
+ ;; a raw line via :evidence (omitted here for readability).
+ ;; ------------------------------------------------------------------
+ :manifest
+ {:flight/number "XX1234"
+  :flight/date "2026-09-10"
+  :flight/route [:SIN :KUL]
+  :flight/status :departed
+  :manifest/pax-total 143
+  :manifest/pax-boarded 142
+  :manifest/bag-count 108
+  :manifest/cbwt 108
+  :manifest/pax
+  [{:pax/surname "CHU"    :pax/sequence 1 :pax/bags [{:tag/string "0807442910" :pieces 1 :weight/kg 14 :status :checked}]}
+   {:pax/surname "LIM"    :pax/sequence 2 :pax/bags [{:tag/string "0807442955" :pieces 2 :weight/kg 31 :status :checked}]}
+   {:pax/surname "RAHMAN" :pax/sequence 3 :pax/bags [{:tag/string "0807443012" :pieces 1 :weight/kg 9  :status :mishandled}]}
+   {:pax/surname "TAN"    :pax/sequence 4 :pax/bags [{:tag/string "0807443077" :pieces 1 :weight/kg 22 :status :checked
+                                                      :audit :leading-zero-restored}]}
+   {:pax/surname "WIBOWO" :pax/sequence 5 :pax/bags [{:tag/string "0807443103" :pieces 1 :weight/kg 18 :status :checked}]}]}
+
+ ;; ------------------------------------------------------------------
+ ;; Items at the counter, extracted from the paper form.
+ ;; ------------------------------------------------------------------
+ :items
+ [{:item/id "LNF-2026-0042"
+   :item/paper-ref "0042"
+   :item/description {:ms "beg hitam, ada strap merah, zip rosak sikit"
+                      :en "black backpack, red strap, zip slightly broken"}
+   :item/contents-uncertain true
+   :item/tag "0807443012"
+   :item/found-at {:location :belt-3-arrival-hall :time "2026-09-10T16:40:00+08:00"}
+   :item/received-by :staff-a
+   :item/logged-at "2026-09-10T16:43:00+08:00"      ;; 3 min after receipt — inside the 5-min threshold
+   :item/photo :r2://items/LNF-2026-0042.jpg
+   :item/category :backpack}]                       ;; per taxonomy — :categorize-item satisfied
+
+ ;; ------------------------------------------------------------------
+ ;; Roster, normalized from the all-day text dump to the grid.
+ ;; ------------------------------------------------------------------
+ :roster
+ {:roster/date "2026-09-11"
+  :roster/zone :t4-lost-and-found-counter
+  :roster/operating-hours {:open "06:00" :close "22:00"}
+  :roster/slots
+  [{:staff/id :staff-a :slot/date "2026-09-11" :slot/start "09:00" :slot/end "17:00" :slot/role :counter-agent :slot/source :roster-app}
+   {:staff/id :staff-b :slot/date "2026-09-11" :slot/start "13:00" :slot/end "21:00" :slot/role :cover         :slot/source :roster-app}
+   {:staff/id :staff-b :slot/date "2026-09-11" :slot/start "14:00" :slot/end "14:45" :slot/role :cover         :slot/source :roster-app
+    :slot/note "break-cover micro-slot, extracted from prose"}
+   {:staff/id :staff-c :slot/date "2026-09-11" :slot/role :off :slot/source :roster-app}
+   {:staff/id :staff-d :slot/date "2026-09-11" :slot/role :standby :slot/source :roster-app}]
+  :roster/handover-notes ["keys held by :staff-a"]}
+
+ ;; ------------------------------------------------------------------
+ ;; Deviations detected this cycle. The interesting one: the DCS says
+ ;; 0807443012 was NOLOAD, but the item physically exists at the
+ ;; counter. State contradiction — exactly what the loop exists to catch.
+ ;; ------------------------------------------------------------------
+ :deviations
+ [{:deviation :manifest-state-contradiction
+   :subject "0807443012"
+   :detail "DCS .B2 says NOLOAD/RSN*WT; item LNF-2026-0042 physically at counter"
+   :evidence [:examples/navitaire-terminal-dump.txt :examples/lost-property-form.md]}
+
+  {:deviation :leading-zero-restored
+   :subject "0807443077"
+   :detail "TE screen itself carried a 9-digit tag; restored on parse"}
+
+  {:deviation :rest-minimum-violation
+   :subject :staff-b
+   :detail "ends 21:00 on 2026-09-11; 'morning shift' (06:00 start) on 2026-09-12 gives 9h rest < 11h minimum"}
+
+  {:deviation :roster-ambiguous
+   :subject :staff-c
+   :detail "'TBC — will update' on 2026-09-12; no slot derivable, never guessed"}]
+
+ ;; ------------------------------------------------------------------
+ ;; Tasks enqueued by the planner, per policies/*.edn.
+ ;; ------------------------------------------------------------------
+ :tasks
+ [{:task :open-ohd         :subject "0807443012" :policy :flight-closeout-reconciliation
+   :note "on-hand file; WorldTracer probe found no existing AHL for this tag"}
+  {:task :notify-passenger :subject "RAHMAN"    :policy :flight-closeout-reconciliation
+   :params {:channel :auto-status :lang :ms}}
+  {:task :escalate-to-supervisor :subject :staff-b :policy :roster-normalization
+   :params {:reason :rest-minimum-violation}}
+  {:task :ask-publisher    :subject :staff-c    :policy :roster-normalization
+   :params {:reason :ambiguous :date "2026-09-12"}}
+  {:task :draft-handover-note :subject "2026-09-10T21:00" :policy :shift-boundary-reset}]}

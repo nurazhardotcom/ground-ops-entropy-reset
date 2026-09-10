@@ -1,0 +1,85 @@
+;; policies/default.edn
+;;
+;; Policies as data. The rule engine is a map plus a tiny interpreter;
+;; changing a policy edits data, not code. Pure EDN — no functions.
+;;
+;; Each rule: when the trigger fires AND :when (a predicate over
+;; current-state) holds, enqueue :action with :params.
+
+{:version "0.1.0"
+ :zone :t4-lost-and-found-counter
+
+ :policies
+ [{:id :counter-state-watchdog
+   :schedule {:cron "*/15 * * * *"}
+   :description "Continuous counter hygiene: nothing physical stays unlogged."
+   :rules
+   [{:when {:deviation :item-unlogged :age-minutes-gt 5}
+     :action :log-item
+     :params {:priority :high :notify :shift-lead}}
+
+    {:when {:deviation :item-without-photo}
+     :action :attach-photo
+     :params {:source :counter-camera}}
+
+    {:when {:deviation :item-without-category}
+     :action :categorize-item
+     :params {:taxonomy :item-taxonomy :fallback :misc}}]}
+
+  {:id :flight-closeout-reconciliation
+   :schedule {:event "flight_closed"}
+   :description "Every closed flight triggers bag reconciliation against the manifest."
+   :rules
+   [{:when {:deviation :tag-orphan}
+     :action :match-tag-to-flight
+     :params {:retry-window-minutes 30
+              :on-failure :open-ohd}}
+
+    {:when {:claim/status :filed :bags/missing true}
+     :action :open-ahl
+     :params {:trace-system :worldtracer}}
+
+    {:when {:claim/status :filed :bags/damaged true}
+     :action :open-dpr
+     :params {:evidence [:photo :counter-report]}}]}
+
+  {:id :claim-sla-watchdog
+   :schedule {:cron "0 * * * *"}
+   :description "No claim silently ages past SLA."
+   :rules
+   [{:when {:claim/age-hours-gt 20 :claim/first-response nil}
+     :action :notify-passenger
+     :params {:channel :auto-status :priority :high}}
+
+    {:when {:deviation :claim-past-sla}
+     :action :escalate-to-supervisor
+     :params {:reason :sla-breach}}]}
+
+  {:id :shift-boundary-reset
+   :schedule {:event "shift_boundary"}
+   :description "Shift changes are state transitions, not verbal tradition."
+   :rules
+   [{:when {:handover-note nil}
+     :action :draft-handover-note
+     :params {:sections [:open-claims :pending-matches :keys-and-access :incidents]}}
+
+    {:when {:deviation :counter-uncovered :within-minutes 15}
+     :action :escalate-to-supervisor
+     :params {:reason :coverage-gap}}]}
+
+  {:id :roster-normalization
+   :schedule {:event "roster_published"}
+   :description "Any newly published roster is normalized to the grid immediately."
+   :rules
+   [{:when {:deviation :roster-as-text}
+     :action :normalize-roster
+     :params {:target :roster-matrix
+              :on-ambiguous :ask-publisher}}
+
+    {:when {:deviation :shift-overlap}
+     :action :escalate-to-supervisor
+     :params {:reason :overlap}}
+
+    {:when {:deviation :shift-gap}
+     :action :escalate-to-supervisor
+     :params {:reason :coverage-gap}}]}]}
