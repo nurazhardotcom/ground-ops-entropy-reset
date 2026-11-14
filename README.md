@@ -174,12 +174,6 @@ Future implementations can consume whatever spec is here. The schema is the cont
 
 This is a personal, open-source architectural artifact. It is not deployed anywhere, it is not offered to any employer, and it exists to sharpen system-design thinking and demonstrate enterprise-grade domain modeling. Zero workplace drag.
 
----
-
-## AI Disclosure
-
-This repository was prepared with AI assistance (opencode, GLM model). All schemas, policies, agent specifications, and example documents were drafted by an AI coding assistant based on concepts and domain observations provided by the author, and were reviewed and approved for publication by Nur Azhar. All examples are synthetic; no real operational or personal data is included.
-
 ## License
 
 MIT
